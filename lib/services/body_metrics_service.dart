@@ -64,12 +64,14 @@ class BodyMetricsService {
 
   Future<void> save(BodyMetrics next) async {
     final current = metrics.value;
-    final withHistory = next.copyWith(
-      previousHeightInches: current.heightInches,
-      previousWeightLbs: current.weightLbs,
-      previousBodyFatPercent: current.bodyFatPercent,
-      previousMuscleMassLbs: current.muscleMassLbs,
-    );
+    final withHistory = hasUserMetrics.value
+        ? next.copyWith(
+            previousHeightInches: current.heightInches,
+            previousWeightLbs: current.weightLbs,
+            previousBodyFatPercent: current.bodyFatPercent,
+            previousMuscleMassLbs: current.muscleMassLbs,
+          )
+        : next;
 
     metrics.value = withHistory;
     hasUserMetrics.value = true;

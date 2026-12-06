@@ -354,6 +354,16 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                     height: 1.4,
                   ),
                 ),
+                const SizedBox(height: 12),
+                Text(
+                  'Stop if something hurts. Use a clear space, and choose a load you can control. This is not medical advice.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                    height: 1.4,
+                  ),
+                ),
               ],
             ),
           ),

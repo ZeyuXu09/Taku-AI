@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:peakform_ai/app_navigator.dart';
+import 'package:peakform_ai/config/support_contact.dart';
 import 'package:peakform_ai/config/supabase_config.dart';
 import 'package:peakform_ai/screens/auth_gate.dart';
+import 'package:peakform_ai/screens/privacy_policy_screen.dart';
+import 'package:peakform_ai/screens/terms_of_service_screen.dart';
 import 'package:peakform_ai/services/auth_service.dart';
 import 'package:peakform_ai/services/game_notification_service.dart';
 import 'package:peakform_ai/services/game_schedule_service.dart';
@@ -30,7 +34,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String _units = _fallbackUnits;
 
   bool _pushNotifications = GameNotificationService.instance.pushEnabled.value;
-  bool _workoutReminders = true;
   bool _gameDayAlerts =
       GameNotificationService.instance.gameDayAlertsEnabled.value;
 
@@ -160,12 +163,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         onChanged: _onPushNotificationsChanged,
                       ),
                       _SettingsToggleRow(
-                        icon: Icons.schedule_rounded,
-                        label: 'Workout Reminders',
-                        value: _workoutReminders,
-                        onChanged: (v) => setState(() => _workoutReminders = v),
-                      ),
-                      _SettingsToggleRow(
                         icon: Icons.emoji_events_outlined,
                         label: 'Game Day Alerts',
                         subtitle: 'One day before each scheduled game',
@@ -190,16 +187,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         label: 'Dark Mode',
                         value: ThemeService.instance.isDark.value,
                         onChanged: (v) => ThemeService.instance.setDark(v),
-                        prefsStyle: true,
-                      ),
-                      _SettingsRow(
-                        icon: Icons.translate_rounded,
-                        iconColor: const Color(0xFFF97316),
-                        iconBackground:
-                            const Color(0xFFF97316).withValues(alpha: 0.15),
-                        label: 'Language',
-                        value: 'English',
-                        onTap: () {},
                         showDivider: false,
                         prefsStyle: true,
                       ),
@@ -207,12 +194,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     _sectionTitle('About'),
                     _settingsGroup([
                       _SettingsRow(
+                        icon: Icons.mail_outline_rounded,
+                        iconColor: AppColors.textSecondary,
+                        iconBackground:
+                            AppColors.textSecondary.withValues(alpha: 0.15),
+                        label: 'Contact',
+                        value: SupportContact.email,
+                        onTap: _copySupportEmail,
+                        aboutStyle: true,
+                      ),
+                      _SettingsRow(
                         icon: Icons.shield_outlined,
                         iconColor: AppColors.textSecondary,
                         iconBackground:
                             AppColors.textSecondary.withValues(alpha: 0.15),
                         label: 'Privacy Policy',
-                        onTap: () {},
+                        onTap: _openPrivacyPolicy,
                         aboutStyle: true,
                       ),
                       _SettingsRow(
@@ -221,7 +218,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         iconBackground:
                             AppColors.textSecondary.withValues(alpha: 0.15),
                         label: 'Terms of Service',
-                        onTap: () {},
+                        onTap: _openTermsOfService,
                         aboutStyle: true,
                       ),
                       _SettingsRow(
@@ -268,6 +265,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       child: const Text(
                         'Log Out',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    OutlinedButton(
+                      onPressed: SupabaseConfig.isConfigured
+                          ? _confirmDeleteAccount
+                          : null,
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(double.infinity, 48),
+                        foregroundColor: const Color(0xFFEF4444),
+                        side: BorderSide(
+                          color: const Color(0xFFEF4444).withValues(alpha: 0.35),
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: const Text(
+                        'Delete Account',
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
@@ -347,6 +367,64 @@ class _SettingsScreenState extends State<SettingsScreen> {
           border: Border.all(color: AppColors.cardBorder),
         ),
         child: Column(children: children),
+      ),
+    );
+  }
+
+  void _copySupportEmail() {
+    Clipboard.setData(const ClipboardData(text: SupportContact.email));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Copied ${SupportContact.email}')),
+    );
+  }
+
+  Future<void> _confirmDeleteAccount() async {
+    if (!SupabaseService.isSignedIn) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Sign in to delete your account')),
+      );
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => const _DeleteAccountDialog(),
+    );
+    if (confirmed != true || !mounted) return;
+
+    UserProfileService.instance.clear();
+    appNavigatorKey.currentState?.pushAndRemoveUntil(
+      MaterialPageRoute<void>(
+        builder: (_) => const AuthGate(),
+      ),
+      (_) => false,
+    );
+  }
+
+  void _openPrivacyPolicy() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (routeContext) => PrivacyPolicyScreen(
+          onBack: () => Navigator.of(routeContext).maybePop(),
+          onNavTap: (index) {
+            Navigator.of(routeContext).maybePop();
+            widget.onNavTap?.call(index);
+          },
+        ),
+      ),
+    );
+  }
+
+  void _openTermsOfService() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (routeContext) => TermsOfServiceScreen(
+          onBack: () => Navigator.of(routeContext).maybePop(),
+          onNavTap: (index) {
+            Navigator.of(routeContext).maybePop();
+            widget.onNavTap?.call(index);
+          },
+        ),
       ),
     );
   }
@@ -1024,6 +1102,128 @@ class _PasswordDialogState extends State<_PasswordDialog> {
           decoration: _dialogInputDecoration(hint: hint),
         ),
       ],
+    );
+  }
+}
+
+class _DeleteAccountDialog extends StatefulWidget {
+  const _DeleteAccountDialog();
+
+  @override
+  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
+}
+
+class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
+  final _passwordController = TextEditingController();
+  bool _isDeleting = false;
+  String? _errorMessage;
+
+  @override
+  void dispose() {
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _delete() async {
+    final password = _passwordController.text;
+    if (password.isEmpty) {
+      setState(() => _errorMessage = 'Enter your password to confirm');
+      return;
+    }
+
+    setState(() {
+      _isDeleting = true;
+      _errorMessage = null;
+    });
+
+    try {
+      await AuthService.deleteAccount(password: password);
+      if (mounted) {
+        Navigator.of(context).pop(true);
+      }
+    } on AuthException catch (error) {
+      if (mounted) {
+        setState(() {
+          _isDeleting = false;
+          _errorMessage = error.message;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _isDeleting = false;
+          _errorMessage = 'Could not delete account';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      backgroundColor: AppColors.card,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: AppColors.cardBorder),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Delete account',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'This permanently deletes your profile, workouts, nutrition logs, games, coach notes, and profile photo. It cannot be undone.',
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.4,
+                color: AppColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _passwordController,
+              obscureText: true,
+              enabled: !_isDeleting,
+              style: TextStyle(color: AppColors.textPrimary),
+              decoration: _dialogInputDecoration(hint: 'Password'),
+            ),
+            if (_errorMessage != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _errorMessage!,
+                style: const TextStyle(
+                  color: Color(0xFFEF4444),
+                  fontSize: 12,
+                ),
+              ),
+            ],
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: _isDeleting ? null : _delete,
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFEF4444),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+              ),
+              child: Text(_isDeleting ? 'Deleting…' : 'Delete account'),
+            ),
+            TextButton(
+              onPressed: _isDeleting ? null : () => Navigator.of(context).pop(),
+              child: const Text('Cancel'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

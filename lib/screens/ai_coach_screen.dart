@@ -436,6 +436,17 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
                     _buildExercisePicker(),
                     const SizedBox(height: 8),
                     _buildCameraFeed(),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                      child: Text(
+                        'Form cues can be wrong. Stop if something hurts. This is not medical advice.',
+                        style: TextStyle(
+                          fontSize: 11,
+                          height: 1.35,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ),
                     _buildMetrics(),
                   ],
                 ),

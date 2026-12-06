@@ -245,3 +245,33 @@ alter table public.profiles
 
 alter table public.profiles
   add column if not exists prev_muscle_mass_lbs numeric;
+
+-- ---------------------------------------------------------------------------
+-- 8. Delete the signed-in account from inside the app
+--    Required by App Store Review Guideline 5.1.1.
+-- ---------------------------------------------------------------------------
+create or replace function public.delete_own_account()
+returns void
+language plpgsql
+security definer
+set search_path = public, auth, storage
+as $$
+declare
+  uid uuid := auth.uid();
+begin
+  if uid is null then
+    raise exception 'Not signed in';
+  end if;
+
+  delete from storage.objects
+  where bucket_id = 'avatars'
+    and (storage.foldername(name))[1] = uid::text;
+
+  delete from auth.users
+  where id = uid;
+end;
+$$;
+
+revoke all on function public.delete_own_account() from public;
+revoke all on function public.delete_own_account() from anon;
+grant execute on function public.delete_own_account() to authenticated;

@@ -3,10 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:peakform_ai/main.dart';
 import 'package:peakform_ai/screens/ai_coach_screen.dart';
-import 'package:peakform_ai/screens/analytics_screen.dart';
 import 'package:peakform_ai/screens/active_workout_screen.dart';
 import 'package:peakform_ai/screens/app_shell.dart';
 import 'package:peakform_ai/screens/growth_hub_screen.dart';
+import 'package:peakform_ai/screens/privacy_policy_screen.dart';
+import 'package:peakform_ai/screens/terms_of_service_screen.dart';
 import 'package:peakform_ai/screens/settings_screen.dart';
 import 'package:peakform_ai/screens/sports_selection_screen.dart';
 import 'package:peakform_ai/screens/exercise_detail_screen.dart';
@@ -293,20 +294,9 @@ void main() {
 
     expect(find.text('Growth Hub'), findsOneWidget);
     expect(find.text('Maximize Your Potential'), findsOneWidget);
-    expect(find.text("5'10\""), findsOneWidget);
-    expect(find.text('Body Composition'), findsOneWidget);
+    expect(find.text('No measurements yet'), findsOneWidget);
+    expect(find.text("5'10\""), findsNothing);
     expect(find.text('Update Height & Body Metrics'), findsOneWidget);
-  });
-
-  testWidgets('Analytics screen shows live load and body metrics', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: AnalyticsScreen()));
-    await tester.pump();
-
-    expect(find.text('No sessions'), findsWidgets);
-    expect(find.text('0%'), findsWidgets);
-    expect(find.text('This Week'), findsOneWidget);
-    expect(find.text('Body Metrics'), findsOneWidget);
-    expect(find.text('Vertical Jump'), findsNothing);
   });
 
   testWidgets('Sports selection shows sport grid', (tester) async {
@@ -426,7 +416,71 @@ void main() {
     await tester.pump();
 
     expect(find.text('Log Out'), findsOneWidget);
+    expect(find.text('Delete Account'), findsOneWidget);
+    expect(find.text('Contact'), findsOneWidget);
     expect(find.text('Add your email'), findsOneWidget);
     expect(find.text('Push Notifications'), findsOneWidget);
+    expect(find.text('Language'), findsNothing);
+    expect(find.text('Workout Reminders'), findsNothing);
+  });
+
+  testWidgets('Privacy Policy opens from Settings', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: SettingsScreen()));
+    await tester.pump();
+
+    await tester.scrollUntilVisible(
+      find.text('Privacy Policy'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Privacy Policy'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Information you give us'), findsOneWidget);
+    expect(find.text('Last updated December 6, 2026'), findsOneWidget);
+    expect(find.byType(PrivacyPolicyScreen), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('We do not sell your information. We do not use it to show ads.'),
+      400,
+      scrollable: find.descendant(
+        of: find.byType(PrivacyPolicyScreen),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    expect(
+      find.text('We do not sell your information. We do not use it to show ads.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Terms of Service opens from Settings', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: SettingsScreen()));
+    await tester.pump();
+
+    await tester.scrollUntilVisible(
+      find.text('Terms of Service'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Terms of Service'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Using PeakForm AI'), findsOneWidget);
+    expect(find.text('Last updated December 6, 2026'), findsOneWidget);
+    expect(find.byType(TermsOfServiceScreen), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Questions about these terms: privacy@peakform.ai.'),
+      400,
+      scrollable: find.descendant(
+        of: find.byType(TermsOfServiceScreen),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    expect(
+      find.text('Questions about these terms: privacy@peakform.ai.'),
+      findsOneWidget,
+    );
   });
 }

@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:peakform_ai/config/support_contact.dart';
+import 'package:peakform_ai/screens/privacy_policy_screen.dart';
+import 'package:peakform_ai/screens/terms_of_service_screen.dart';
 import 'package:peakform_ai/services/auth_service.dart';
 import 'package:peakform_ai/services/user_profile_service.dart';
 import 'package:peakform_ai/theme/app_colors.dart';
@@ -29,6 +32,12 @@ class _AuthScreenState extends State<AuthScreen> {
     super.dispose();
   }
 
+  void _openLegal(Widget page) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => page),
+    );
+  }
+
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -47,7 +56,7 @@ class _AuthScreenState extends State<AuthScreen> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('Account created. Check email if confirmation is enabled.'),
+              content: Text('Account created. Sign in to continue.'),
             ),
           );
         }
@@ -191,6 +200,63 @@ class _AuthScreenState extends State<AuthScreen> {
                       ),
                     ),
                     const SizedBox(height: 16),
+                    Text.rich(
+                      TextSpan(
+                        style: TextStyle(
+                          fontSize: 12,
+                          height: 1.4,
+                          color: AppColors.textSecondary,
+                        ),
+                        children: [
+                          const TextSpan(
+                            text: 'Training guidance is not medical advice. By continuing you agree to the ',
+                          ),
+                          WidgetSpan(
+                            alignment: PlaceholderAlignment.baseline,
+                            baseline: TextBaseline.alphabetic,
+                            child: GestureDetector(
+                              onTap: () => _openLegal(const TermsOfServiceScreen(showBottomNav: false)),
+                              child: const Text(
+                                'Terms of Service',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.accent,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const TextSpan(text: ' and '),
+                          WidgetSpan(
+                            alignment: PlaceholderAlignment.baseline,
+                            baseline: TextBaseline.alphabetic,
+                            child: GestureDetector(
+                              onTap: () => _openLegal(const PrivacyPolicyScreen(showBottomNav: false)),
+                              child: const Text(
+                                'Privacy Policy',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.accent,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const TextSpan(text: '.'),
+                        ],
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Contact ${SupportContact.email}',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
                     TextButton(
                       onPressed: _isLoading
                           ? null

@@ -43,6 +43,7 @@ class _GrowthHubScreenState extends State<GrowthHubScreen> {
       builder: (context) => _BodyMetricsEditSheet(
         initial: BodyMetricsService.instance.metrics.value,
         isMetric: _isMetric,
+        prefillExisting: BodyMetricsService.instance.hasUserMetrics.value,
       ),
     );
     if (saved == true && mounted) setState(() {});
@@ -71,18 +72,31 @@ class _GrowthHubScreenState extends State<GrowthHubScreen> {
                         const SizedBox(height: 12),
                         _buildUpdateButton(),
                         const SizedBox(height: 16),
-                        _buildHeightCard(metrics),
-                        const SizedBox(height: 24),
+                        if (!BodyMetricsService.instance.hasUserMetrics.value)
+                          _buildEmptyMetrics()
+                        else ...[
+                          _buildHeightCard(metrics),
+                          const SizedBox(height: 24),
+                          Text(
+                            'Body Composition',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          _buildBodyGrid(metrics),
+                        ],
+                        const SizedBox(height: 12),
                         Text(
-                          'Body Composition',
+                          'Height and body numbers are for your own training. They are not a medical reading.',
                           style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimary,
+                            fontSize: 12,
+                            height: 1.4,
+                            color: AppColors.textSecondary,
                           ),
                         ),
-                        const SizedBox(height: 12),
-                        _buildBodyGrid(metrics),
                       ],
                     ),
                   );
@@ -206,6 +220,40 @@ class _GrowthHubScreenState extends State<GrowthHubScreen> {
             width: 64,
             height: 80,
             child: CustomPaint(painter: _PostureFigurePainter()),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmptyMetrics() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.cardBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'No measurements yet',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Height, weight, body fat, and muscle mass show up here after you save them.',
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.4,
+              color: AppColors.textSecondary,
+            ),
           ),
         ],
       ),
@@ -521,10 +569,12 @@ class _BodyMetricsEditSheet extends StatefulWidget {
   const _BodyMetricsEditSheet({
     required this.initial,
     required this.isMetric,
+    this.prefillExisting = true,
   });
 
   final BodyMetrics initial;
   final bool isMetric;
+  final bool prefillExisting;
 
   @override
   State<_BodyMetricsEditSheet> createState() => _BodyMetricsEditSheetState();
@@ -542,6 +592,14 @@ class _BodyMetricsEditSheetState extends State<_BodyMetricsEditSheet> {
   void initState() {
     super.initState();
     final m = widget.initial;
+    if (!widget.prefillExisting) {
+      _heightPrimary = TextEditingController();
+      _heightSecondary = TextEditingController();
+      _weight = TextEditingController();
+      _bodyFat = TextEditingController();
+      _muscle = TextEditingController();
+      return;
+    }
     if (widget.isMetric) {
       _heightPrimary = TextEditingController(
         text: (m.heightInches * 2.54).toStringAsFixed(1),

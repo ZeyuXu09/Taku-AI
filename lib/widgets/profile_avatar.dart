@@ -60,6 +60,10 @@ class ProfileAvatar extends StatelessWidget {
 
   Widget _buildAvatar(String? localPath, String? remoteUrl) {
     final size = radius * 2;
+    final image = ProfileAvatarService.instance.avatarImage(
+      localPath: localPath,
+      remoteUrl: remoteUrl,
+    );
     final avatar = Container(
       width: size,
       height: size,
@@ -70,11 +74,15 @@ class ProfileAvatar extends StatelessWidget {
       child: CircleAvatar(
         radius: radius - borderWidth,
         backgroundColor: AppColors.barTrack,
-        backgroundImage: ProfileAvatarService.instance.avatarImage(
-          localPath: localPath,
-          remoteUrl: remoteUrl,
-        ),
-        onBackgroundImageError: (_, __) {},
+        backgroundImage: image,
+        onBackgroundImageError: image == null ? null : (_, _) {},
+        child: image == null
+            ? Icon(
+                Icons.person_rounded,
+                size: radius,
+                color: AppColors.textSecondary,
+              )
+            : null,
       ),
     );
 

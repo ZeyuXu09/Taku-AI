@@ -9,9 +9,6 @@ class ProfileAvatarService {
 
   static final ProfileAvatarService instance = ProfileAvatarService._();
 
-  static const defaultAvatarUrl =
-      'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=160&h=160&fit=crop&crop=face';
-
   static const _storageKey = 'profile_avatar_path';
 
   final ValueNotifier<String?> localPath = ValueNotifier(null);
@@ -26,7 +23,7 @@ class ProfileAvatarService {
     }
   }
 
-  ImageProvider avatarImage({String? localPath, String? remoteUrl}) {
+  ImageProvider? avatarImage({String? localPath, String? remoteUrl}) {
     final resolvedPath = localPath ?? this.localPath.value;
     if (resolvedPath != null && File(resolvedPath).existsSync()) {
       return FileImage(File(resolvedPath));
@@ -34,7 +31,7 @@ class ProfileAvatarService {
     if (remoteUrl != null && remoteUrl.isNotEmpty) {
       return NetworkImage(remoteUrl);
     }
-    return NetworkImage(defaultAvatarUrl);
+    return null;
   }
 
   bool get hasCustomAvatar {

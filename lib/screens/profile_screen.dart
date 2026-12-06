@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:peakform_ai/config/supabase_config.dart';
-import 'package:peakform_ai/screens/analytics_screen.dart';
 import 'package:peakform_ai/screens/coach_feedback_screen.dart';
 import 'package:peakform_ai/screens/growth_hub_screen.dart';
 import 'package:peakform_ai/screens/settings_screen.dart';
@@ -331,22 +330,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         _pushSubScreen(
                           context,
                           (routeContext) => GrowthHubScreen(
-                            onBack: _subScreenBackHandler(routeContext),
-                            onNavTap: _subScreenNavHandler(routeContext),
-                          ),
-                        );
-                      },
-                    ),
-                    _MenuItem(
-                      icon: Icons.show_chart_rounded,
-                      iconColor: AppColors.accent,
-                      iconBackground: AppColors.accent.withValues(alpha: 0.2),
-                      title: 'Analytics',
-                      description: 'Training load, recovery & body metrics',
-                      onTap: () {
-                        _pushSubScreen(
-                          context,
-                          (routeContext) => AnalyticsScreen(
                             onBack: _subScreenBackHandler(routeContext),
                             onNavTap: _subScreenNavHandler(routeContext),
                           ),
