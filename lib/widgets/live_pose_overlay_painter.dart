@@ -144,30 +144,24 @@ class LivePoseOverlayPainter extends CustomPainter {
   }
 
   double _translateX(double x, Size canvasSize) {
-    final isFront = cameraLensDirection == CameraLensDirection.front;
-
     switch (rotation) {
       case InputImageRotation.rotation90deg:
-        {
-          final scaled = x *
-              canvasSize.width /
-              (Platform.isIOS ? imageSize.width : imageSize.height);
-          // Front preview is mirrored; match that so the skeleton lines up.
-          return isFront ? canvasSize.width - scaled : scaled;
-        }
+        return x *
+            canvasSize.width /
+            (Platform.isIOS ? imageSize.width : imageSize.height);
       case InputImageRotation.rotation270deg:
-        {
-          final scaled = x *
-              canvasSize.width /
-              (Platform.isIOS ? imageSize.width : imageSize.height);
-          return isFront ? scaled : canvasSize.width - scaled;
-        }
+        return canvasSize.width -
+            x *
+                canvasSize.width /
+                (Platform.isIOS ? imageSize.width : imageSize.height);
       case InputImageRotation.rotation0deg:
       case InputImageRotation.rotation180deg:
-        {
-          final scaled = x * canvasSize.width / imageSize.width;
-          return isFront ? canvasSize.width - scaled : scaled;
-        }
+        final scaled = x * canvasSize.width / imageSize.width;
+        // Front preview is a mirror. Flip only in this orientation so the
+        // dots follow the person instead of moving the opposite way.
+        return cameraLensDirection == CameraLensDirection.front
+            ? canvasSize.width - scaled
+            : scaled;
     }
   }
 

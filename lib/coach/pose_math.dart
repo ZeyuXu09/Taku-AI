@@ -13,15 +13,17 @@ class PoseMath {
     Pose pose,
     PoseLandmarkType a,
     PoseLandmarkType b,
-    PoseLandmarkType c,
-  ) {
+    PoseLandmarkType c, {
+    double? minLikelihood,
+  }) {
+    final minimum = minLikelihood ?? PoseMath.minLikelihood;
     final la = pose.landmarks[a];
     final lb = pose.landmarks[b];
     final lc = pose.landmarks[c];
     if (la == null || lb == null || lc == null) return null;
-    if (la.likelihood < minLikelihood ||
-        lb.likelihood < minLikelihood ||
-        lc.likelihood < minLikelihood) {
+    if (la.likelihood < minimum ||
+        lb.likelihood < minimum ||
+        lc.likelihood < minimum) {
       return null;
     }
 

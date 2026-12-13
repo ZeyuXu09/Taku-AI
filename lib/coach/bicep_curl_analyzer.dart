@@ -7,7 +7,7 @@ import 'package:peakform_ai/coach/pose_math.dart';
 import 'package:peakform_ai/coach/rep_counter.dart';
 
 class BicepCurlAnalyzer extends ExerciseAnalyzer {
-  final _reps = RepCounter(enterTop: 80, enterBottom: 20);
+  final _reps = RangeRepCounter(travel: 16);
 
   @override
   bool get isStatic => false;
@@ -22,8 +22,20 @@ class BicepCurlAnalyzer extends ExerciseAnalyzer {
     final side = _clearerArm(pose);
     final (shoulder, elbow, wrist, hip) = _joints(side);
 
-    final elbowAngle = PoseMath.angle(pose, shoulder, elbow, wrist);
-    final upperArmAngle = PoseMath.angle(pose, hip, shoulder, elbow);
+    final elbowAngle = PoseMath.angle(
+      pose,
+      shoulder,
+      elbow,
+      wrist,
+      minLikelihood: 0.3,
+    );
+    final upperArmAngle = PoseMath.angle(
+      pose,
+      hip,
+      shoulder,
+      elbow,
+      minLikelihood: 0.3,
+    );
 
     if (elbowAngle == null) {
       return AnalysisResult(
@@ -34,8 +46,7 @@ class BicepCurlAnalyzer extends ExerciseAnalyzer {
       );
     }
 
-    final contraction = PoseMath.mapRange(elbowAngle, 30, 160, 100, 0);
-    _reps.update(contraction);
+    _reps.update(elbowAngle);
 
     final armSwinging = upperArmAngle != null && upperArmAngle > 40;
     final faults = [
@@ -50,7 +61,7 @@ class BicepCurlAnalyzer extends ExerciseAnalyzer {
 
     return AnalysisResult(
       reps: _reps.reps,
-      phase: contraction >= 50 ? 'Curl' : 'Extend',
+      phase: _reps.isDown ? 'Curl' : 'Extend',
       poseVisible: true,
       formGood: !armSwinging,
       faults: faults,

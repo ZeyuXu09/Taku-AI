@@ -6,15 +6,16 @@ import 'package:peakform_ai/coach/feedback_manager.dart';
 import 'package:peakform_ai/coach/pose_math.dart';
 import 'package:peakform_ai/coach/rep_counter.dart';
 
-/// Counts pull-ups from a hang (bottom) to head-over-hands (top).
+/// Counts pull-ups from the head and the hands.
 ///
-/// Top: nose at or above the wrists. Bottom: elbows straight and head under
-/// the hands. A rep is top, then back to the hang — not every bent-elbow frame.
+/// A rep is the head reaching the hands, then dropping back below them.
+/// Elbow angle is only a form note. A front camera often never shows a
+/// straight elbow, and that was dropping finished reps.
 class PullupAnalyzer extends ExerciseAnalyzer {
-  final _reps = RepCounter(enterTop: 80, enterBottom: 20);
+  final _reps = RepCounter(enterTop: 60, enterBottom: 30);
 
-  static const _elbowHang = 160.0;
-  static const _elbowBent = 90.0;
+  static const _elbowHang = 130.0;
+  static const _elbowBent = 100.0;
 
   @override
   bool get isStatic => false;
@@ -40,12 +41,12 @@ class PullupAnalyzer extends ExerciseAnalyzer {
     );
     final elbowAngle = _mean(leftElbow, rightElbow);
 
-    final nose = _landmark(pose, PoseLandmarkType.nose);
+    final headY = _headY(pose);
     final leftWrist = _landmark(pose, PoseLandmarkType.leftWrist);
     final rightWrist = _landmark(pose, PoseLandmarkType.rightWrist);
     final handY = _mean(leftWrist?.y, rightWrist?.y);
 
-    if (elbowAngle == null || nose == null || handY == null) {
+    if (headY == null || handY == null) {
       return AnalysisResult(
         reps: _reps.reps,
         phase: 'Get into frame',
@@ -55,14 +56,14 @@ class PullupAnalyzer extends ExerciseAnalyzer {
     }
 
     final scale = _verticalScale(pose, handY);
-    final headOffset = (nose.y - handY) / scale;
-    final headOverHands = headOffset <= 0.08;
-    final headUnderHands = headOffset >= 0.18;
-    final elbowsStraight = elbowAngle >= _elbowHang;
-    final elbowsBent = elbowAngle <= _elbowBent;
+    final headOffset = (headY - handY) / scale;
+    final headOverHands = headOffset <= 0.22;
+    final headUnderHands = headOffset >= 0.48;
+    final elbowsStraight = elbowAngle != null && elbowAngle >= _elbowHang;
+    final elbowsBent = elbowAngle != null && elbowAngle <= _elbowBent;
 
     final atTop = headOverHands;
-    final atBottom = headUnderHands && elbowsStraight;
+    final atBottom = headUnderHands;
     final contraction = atTop
         ? 100.0
         : atBottom
@@ -73,7 +74,7 @@ class PullupAnalyzer extends ExerciseAnalyzer {
     final decisionFaults = [
       Fault(
         'chin',
-        !headOverHands && elbowAngle < 140,
+        !headOverHands && elbowAngle != null && elbowAngle < 140,
         'Pull until your head is over your hands',
         detail:
             'You did not finish over the bar on some reps. Pull until your head clears your hands, pause for a beat, then lower with control so every rep is complete.',
@@ -100,7 +101,7 @@ class PullupAnalyzer extends ExerciseAnalyzer {
       formGood: atTop || atBottom || elbowsBent,
       faults: decisionFaults,
       angles: [
-        CoachJointAngle('Elbow', elbowAngle, overlayElbow),
+        if (elbowAngle != null) CoachJointAngle('Elbow', elbowAngle, overlayElbow),
       ],
     );
   }
@@ -143,9 +144,26 @@ class PullupAnalyzer extends ExerciseAnalyzer {
     return 200;
   }
 
+  double? _headY(Pose pose) {
+    const points = [
+      PoseLandmarkType.nose,
+      PoseLandmarkType.leftEye,
+      PoseLandmarkType.rightEye,
+      PoseLandmarkType.leftEar,
+      PoseLandmarkType.rightEar,
+    ];
+    double? highest;
+    for (final type in points) {
+      final y = _landmark(pose, type)?.y;
+      if (y == null) continue;
+      if (highest == null || y < highest) highest = y;
+    }
+    return highest;
+  }
+
   PoseLandmark? _landmark(Pose pose, PoseLandmarkType type) {
     final landmark = pose.landmarks[type];
-    if (landmark == null || landmark.likelihood < PoseMath.minLikelihood) {
+    if (landmark == null || landmark.likelihood < 0.3) {
       return null;
     }
     return landmark;

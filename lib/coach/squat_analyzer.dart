@@ -10,7 +10,7 @@ import 'package:peakform_ai/coach/rep_counter.dart';
 ///
 /// A rep is down, then back to standing. Knee angle drives the counter.
 class SquatAnalyzer extends ExerciseAnalyzer {
-  final _reps = RepCounter(enterTop: 75, enterBottom: 25);
+  final _reps = RangeRepCounter(travel: 16);
 
   @override
   bool get isStatic => false;
@@ -25,8 +25,15 @@ class SquatAnalyzer extends ExerciseAnalyzer {
     final side = _clearerSide(pose);
     final (shoulder, hip, knee, ankle) = _joints(side);
 
-    final kneeAngle = PoseMath.angle(pose, hip, knee, ankle);
-    final hipAngle = PoseMath.angle(pose, shoulder, hip, knee);
+    final kneeAngle = _kneeAngle(pose) ??
+        PoseMath.angle(pose, hip, knee, ankle, minLikelihood: 0.3);
+    final hipAngle = PoseMath.angle(
+      pose,
+      shoulder,
+      hip,
+      knee,
+      minLikelihood: 0.3,
+    );
 
     if (kneeAngle == null) {
       return AnalysisResult(
@@ -37,11 +44,9 @@ class SquatAnalyzer extends ExerciseAnalyzer {
       );
     }
 
-    // 100 = deep squat, 0 = standing.
-    final contraction = PoseMath.mapRange(kneeAngle, 85, 170, 100, 0);
-    _reps.update(contraction);
+    _reps.update(kneeAngle);
 
-    final atBottom = contraction >= 50;
+    final atBottom = _reps.isDown;
     final chestCollapsed = hipAngle != null && hipAngle < 50 && atBottom;
     final kneesCaving = _kneesCaving(pose, atBottom);
 
@@ -64,7 +69,7 @@ class SquatAnalyzer extends ExerciseAnalyzer {
 
     return AnalysisResult(
       reps: _reps.reps,
-      phase: atBottom ? 'Down' : 'Stand',
+      phase: kneeAngle < 150 ? 'Down' : 'Stand',
       poseVisible: true,
       formGood: !chestCollapsed && !kneesCaving,
       faults: faults,
@@ -73,6 +78,26 @@ class SquatAnalyzer extends ExerciseAnalyzer {
         if (hipAngle != null) CoachJointAngle('Hip', hipAngle, hip),
       ],
     );
+  }
+
+  double? _kneeAngle(Pose pose) {
+    const minimum = 0.3;
+    final left = PoseMath.angle(
+      pose,
+      PoseLandmarkType.leftHip,
+      PoseLandmarkType.leftKnee,
+      PoseLandmarkType.leftAnkle,
+      minLikelihood: minimum,
+    );
+    final right = PoseMath.angle(
+      pose,
+      PoseLandmarkType.rightHip,
+      PoseLandmarkType.rightKnee,
+      PoseLandmarkType.rightAnkle,
+      minLikelihood: minimum,
+    );
+    if (left != null && right != null) return (left + right) / 2;
+    return left ?? right;
   }
 
   bool _kneesCaving(Pose pose, bool atBottom) {

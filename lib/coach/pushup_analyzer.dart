@@ -7,7 +7,7 @@ import 'package:peakform_ai/coach/pose_math.dart';
 import 'package:peakform_ai/coach/rep_counter.dart';
 
 class PushupAnalyzer extends ExerciseAnalyzer {
-  final _reps = RepCounter(enterTop: 75, enterBottom: 25);
+  final _reps = RangeRepCounter(travel: 16);
 
   @override
   bool get isStatic => false;
@@ -22,11 +22,11 @@ class PushupAnalyzer extends ExerciseAnalyzer {
     final side = _clearerSide(pose);
     final (shoulder, elbow, wrist, hip, knee, ankle) = _joints(side);
 
-    final elbowAngle = PoseMath.angle(pose, shoulder, elbow, wrist);
-    final backAngle = PoseMath.angle(pose, shoulder, hip, knee);
-    final legAngle = PoseMath.angle(pose, hip, knee, ankle);
+    final elbowAngle = _elbowAngle(pose);
+    final backAngle = PoseMath.angle(pose, shoulder, hip, knee, minLikelihood: 0.3);
+    final legAngle = PoseMath.angle(pose, hip, knee, ankle, minLikelihood: 0.3);
 
-    if (elbowAngle == null || backAngle == null || legAngle == null) {
+    if (elbowAngle == null) {
       return AnalysisResult(
         reps: _reps.reps,
         phase: 'Get into frame',
@@ -35,11 +35,10 @@ class PushupAnalyzer extends ExerciseAnalyzer {
       );
     }
 
-    final contraction = PoseMath.mapRange(elbowAngle, 75, 165, 100, 0);
-    _reps.update(contraction);
+    _reps.update(elbowAngle);
 
-    final legsStraight = legAngle >= 160;
-    final backStraight = backAngle >= 155;
+    final legsStraight = legAngle == null || legAngle >= 150;
+    final backStraight = backAngle == null || backAngle >= 145;
     final faults = [
       Fault(
         'back',
@@ -59,16 +58,36 @@ class PushupAnalyzer extends ExerciseAnalyzer {
 
     return AnalysisResult(
       reps: _reps.reps,
-      phase: contraction >= 50 ? 'Down' : 'Up',
+      phase: _reps.isDown ? 'Down' : 'Up',
       poseVisible: true,
       formGood: legsStraight && backStraight,
       faults: faults,
       angles: [
         CoachJointAngle('Elbow', elbowAngle, elbow),
-        CoachJointAngle('Back', backAngle, hip),
-        CoachJointAngle('Leg', legAngle, knee),
+        if (backAngle != null) CoachJointAngle('Back', backAngle, hip),
+        if (legAngle != null) CoachJointAngle('Leg', legAngle, knee),
       ],
     );
+  }
+
+  double? _elbowAngle(Pose pose) {
+    const minimum = 0.3;
+    final left = PoseMath.angle(
+      pose,
+      PoseLandmarkType.leftShoulder,
+      PoseLandmarkType.leftElbow,
+      PoseLandmarkType.leftWrist,
+      minLikelihood: minimum,
+    );
+    final right = PoseMath.angle(
+      pose,
+      PoseLandmarkType.rightShoulder,
+      PoseLandmarkType.rightElbow,
+      PoseLandmarkType.rightWrist,
+      minLikelihood: minimum,
+    );
+    if (left != null && right != null) return (left + right) / 2;
+    return left ?? right;
   }
 
   BodySide _clearerSide(Pose pose) {

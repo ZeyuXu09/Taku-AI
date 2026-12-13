@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
@@ -47,8 +48,11 @@ class LivePoseCameraState extends State<LivePoseCamera>
   List<CameraDescription> _cameras = const [];
   CameraController? _controller;
   int _cameraIndex = -1;
+  int _frontCameraIndex = -1;
+  int _backCameraIndex = -1;
   bool _busy = false;
   bool _disposed = false;
+  bool _cameraChangeInProgress = false;
   bool _rebuildingForOrientation = false;
   /// Hides the preview while the phone/UI orientation is changing so the user
   /// never sees the intermediate “sensor flip then UI flip” double rotation.
@@ -67,7 +71,8 @@ class LivePoseCameraState extends State<LivePoseCamera>
   double _zoomAtScaleStart = 1.0;
   bool _showZoomHint = false;
 
-  Orientation? _lastUiOrientation;
+  /// Capture lock currently shown, including one that is still settling.
+  DeviceOrientation? _appliedOrientation;
 
   static const _orientations = {
     DeviceOrientation.portraitUp: 0,
@@ -87,24 +92,31 @@ class LivePoseCameraState extends State<LivePoseCamera>
   void didChangeMetrics() {
     super.didChangeMetrics();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (_disposed || !mounted || _rebuildingForOrientation) return;
-      final orientation = MediaQuery.orientationOf(context);
-      if (_lastUiOrientation == orientation) return;
+      if (_disposed ||
+          !mounted ||
+          _rebuildingForOrientation ||
+          _cameraChangeInProgress) {
+        return;
+      }
+      final next = _captureOrientationForUi();
+      if (next == _lockedOrientation || next == _appliedOrientation) return;
 
       // Hide immediately so a sensor-driven preview flip isn't visible before
       // the Flutter UI catches up.
-      _lastUiOrientation = orientation;
+      _appliedOrientation = next;
       setState(() => _hidePreviewForOrientationChange = true);
 
       await Future<void>.delayed(const Duration(milliseconds: 350));
       if (_disposed || !mounted) return;
-      if (MediaQuery.orientationOf(context) != orientation) {
-        // Still settling / reversed — wait for a stable orientation.
+      final settled = _captureOrientationForUi();
+      if (settled == _lockedOrientation) {
+        _appliedOrientation = _lockedOrientation;
         if (mounted) {
           setState(() => _hidePreviewForOrientationChange = false);
         }
         return;
       }
+      _appliedOrientation = settled;
 
       await _rebuildControllerForUiOrientation();
       if (mounted && !_disposed) {
@@ -115,13 +127,18 @@ class LivePoseCameraState extends State<LivePoseCamera>
 
   /// Map Flutter UI orientation → capture lock. Sensors are ignored so the
   /// camera cannot flip ahead of the UI.
+  ///
+  /// Landscape left and right are swapped against the notch side. The camera
+  /// plugin treats those two directions the other way, which turned the
+  /// preview upside down.
   DeviceOrientation _captureOrientationForUi() {
     if (!mounted) return DeviceOrientation.portraitUp;
     if (MediaQuery.orientationOf(context) == Orientation.portrait) {
       return DeviceOrientation.portraitUp;
     }
-    final padding = MediaQuery.paddingOf(context);
-    if (padding.right > padding.left + 8) {
+
+    final padding = MediaQuery.viewPaddingOf(context);
+    if (padding.left > padding.right + 8) {
       return DeviceOrientation.landscapeRight;
     }
     return DeviceOrientation.landscapeLeft;
@@ -129,11 +146,42 @@ class LivePoseCameraState extends State<LivePoseCamera>
 
   Future<void> _setup() async {
     _cameras = await availableCameras();
-    _cameraIndex = _cameras.indexWhere(
-      (camera) => camera.lensDirection == CameraLensDirection.front,
+    _frontCameraIndex = _preferredCameraIndex(CameraLensDirection.front);
+    _backCameraIndex = _preferredCameraIndex(CameraLensDirection.back);
+    _cameraIndex = _frontCameraIndex >= 0
+        ? _frontCameraIndex
+        : (_backCameraIndex >= 0 ? _backCameraIndex : 0);
+    if (_cameras.isNotEmpty && _cameraIndex >= 0 && _cameraIndex < _cameras.length) {
+      await _startController();
+    }
+  }
+
+  /// The wide lens for this side. Telephoto and ultra-wide stay out of Flip,
+  /// because those lenses open already zoomed in or out.
+  int _preferredCameraIndex(CameraLensDirection direction) {
+    final indexes = <int>[];
+    for (var i = 0; i < _cameras.length; i++) {
+      if (_cameras[i].lensDirection == direction) indexes.add(i);
+    }
+    if (indexes.isEmpty) return -1;
+
+    int rank(CameraLensType type) {
+      switch (type) {
+        case CameraLensType.wide:
+          return 0;
+        case CameraLensType.unknown:
+          return 1;
+        case CameraLensType.ultraWide:
+          return 2;
+        case CameraLensType.telephoto:
+          return 3;
+      }
+    }
+
+    indexes.sort(
+      (a, b) => rank(_cameras[a].lensType).compareTo(rank(_cameras[b].lensType)),
     );
-    if (_cameraIndex < 0 && _cameras.isNotEmpty) _cameraIndex = 0;
-    if (_cameras.isNotEmpty) await _startController();
+    return indexes.first;
   }
 
   Future<void> _startController() async {
@@ -164,14 +212,15 @@ class LivePoseCameraState extends State<LivePoseCamera>
     } catch (_) {}
     _lockedOrientation = lockTo;
 
-    await _initZoom(controller);
-    if (_disposed) return;
-
     if (!controller.value.isStreamingImages) {
       await controller.startImageStream(_processImage);
     }
+    if (_disposed) return;
+    // Set zoom after the stream starts. iOS can apply its own zoom when the
+    // session starts, which is what makes a fresh back camera look cropped.
+    await _initZoom(controller);
     if (mounted) {
-      _lastUiOrientation = MediaQuery.orientationOf(context);
+      _appliedOrientation = _lockedOrientation;
       setState(() {});
     }
   }
@@ -179,7 +228,9 @@ class LivePoseCameraState extends State<LivePoseCamera>
   /// Tear down and recreate the camera once the UI orientation has changed.
   /// One rebuild → one correct orientation (no early sensor flip + late UI flip).
   Future<void> _rebuildControllerForUiOrientation() async {
-    if (_rebuildingForOrientation || _disposed) return;
+    if (_rebuildingForOrientation || _cameraChangeInProgress || _disposed) {
+      return;
+    }
     final nextLock = _captureOrientationForUi();
     if (nextLock == _lockedOrientation && _controller != null) {
       if (mounted) setState(() {});
@@ -207,10 +258,9 @@ class LivePoseCameraState extends State<LivePoseCamera>
 
       if (!_disposed && _controller != null && previousZoom > _minZoom) {
         try {
-          await _controller!.setZoomLevel(
-            previousZoom.clamp(_minZoom, _maxZoom),
-          );
-          _currentZoom = previousZoom.clamp(_minZoom, _maxZoom);
+          final restored = previousZoom.clamp(_minZoom, _maxZoom).toDouble();
+          await _controller!.setZoomLevel(restored);
+          _currentZoom = restored;
         } catch (_) {}
       }
     } finally {
@@ -223,9 +273,12 @@ class LivePoseCameraState extends State<LivePoseCamera>
     try {
       _minZoom = await controller.getMinZoomLevel();
       _maxZoom = await controller.getMaxZoomLevel();
-      _currentZoom = _minZoom;
-      _zoomAtScaleStart = _minZoom;
-      await controller.setZoomLevel(_currentZoom);
+      // 1x is the normal field of view. Min zoom on some lenses is wider
+      // than that, and a leftover zoom from the other camera looks cropped.
+      final normal = 1.0.clamp(_minZoom, _maxZoom).toDouble();
+      _currentZoom = normal;
+      _zoomAtScaleStart = normal;
+      await controller.setZoomLevel(normal);
     } catch (_) {
       _minZoom = 1.0;
       _maxZoom = 1.0;
@@ -235,7 +288,10 @@ class LivePoseCameraState extends State<LivePoseCamera>
 
   Future<void> switchCamera() => _switchCamera();
 
-  bool get canSwitchCamera => _cameras.length > 1;
+  bool get canSwitchCamera =>
+      _frontCameraIndex >= 0 &&
+      _backCameraIndex >= 0 &&
+      _frontCameraIndex != _backCameraIndex;
 
   bool get canZoom => _maxZoom > _minZoom + 0.01;
 
@@ -289,11 +345,39 @@ class LivePoseCameraState extends State<LivePoseCamera>
   }
 
   Future<void> _switchCamera() async {
-    if (_cameras.length < 2) return;
-    await _controller?.stopImageStream();
-    await _controller?.dispose();
+    if (!canSwitchCamera ||
+        _cameraChangeInProgress ||
+        _rebuildingForOrientation ||
+        _disposed) {
+      return;
+    }
+    _cameraChangeInProgress = true;
+    final next = _cameraIndex == _backCameraIndex
+        ? _frontCameraIndex
+        : _backCameraIndex;
+    try {
+      await _replaceController(next);
+    } finally {
+      _cameraChangeInProgress = false;
+    }
+  }
+
+  Future<void> _replaceController(int index) async {
+    final old = _controller;
     _controller = null;
-    _cameraIndex = (_cameraIndex + 1) % _cameras.length;
+    _pose = null;
+    _cameraIndex = index;
+    if (mounted) setState(() {});
+
+    if (old != null) {
+      try {
+        if (old.value.isStreamingImages) {
+          await old.stopImageStream();
+        }
+      } catch (_) {}
+      await old.dispose();
+    }
+    if (_disposed) return;
     await _startController();
   }
 
@@ -407,12 +491,54 @@ class LivePoseCameraState extends State<LivePoseCamera>
     }
 
     final previewSize = controller.value.previewSize!;
-    // Natural buffer size for a locked capture; BoxFit.cover = no stretch.
+    // Use the long and short sides so a buffer reported in the other
+    // orientation is not stretched into a tight crop that looks zoomed in.
     final isPortraitLock =
         _lockedOrientation == DeviceOrientation.portraitUp ||
             _lockedOrientation == DeviceOrientation.portraitDown;
-    final childWidth = isPortraitLock ? previewSize.height : previewSize.width;
-    final childHeight = isPortraitLock ? previewSize.width : previewSize.height;
+    final longSide = previewSize.width > previewSize.height
+        ? previewSize.width
+        : previewSize.height;
+    final shortSide = previewSize.width > previewSize.height
+        ? previewSize.height
+        : previewSize.width;
+    final childWidth = isPortraitLock ? shortSide : longSide;
+    final childHeight = isPortraitLock ? longSide : shortSide;
+    // The front camera is mirrored. In landscape that mirror turns the
+    // picture upside down, so rotate the preview and the pose dots together.
+    final turnUpright = Platform.isIOS &&
+        !isPortraitLock &&
+        _cameraIndex >= 0 &&
+        _cameras[_cameraIndex].lensDirection == CameraLensDirection.front;
+
+    final preview = ColoredBox(
+      color: Colors.black,
+      child: FittedBox(
+        fit: BoxFit.cover,
+        clipBehavior: Clip.hardEdge,
+        child: SizedBox(
+          width: childWidth,
+          height: childHeight,
+          child: CameraPreview(
+            controller,
+            key: ValueKey(_lockedOrientation),
+          ),
+        ),
+      ),
+    );
+    final overlay = IgnorePointer(
+      child: CustomPaint(
+        painter: LivePoseOverlayPainter(
+          pose: _pose,
+          imageSize: _imageSize,
+          rotation: _rotation,
+          cameraLensDirection: _cameras[_cameraIndex].lensDirection,
+          formGood: widget.formGood,
+          angles: widget.angles,
+          highlightTypes: widget.highlightTypes,
+        ),
+      ),
+    );
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -422,34 +548,19 @@ class LivePoseCameraState extends State<LivePoseCamera>
       child: Stack(
         fit: StackFit.expand,
         children: [
-          ColoredBox(
-            color: Colors.black,
-            child: FittedBox(
-              fit: BoxFit.cover,
-              clipBehavior: Clip.hardEdge,
-              child: SizedBox(
-                width: childWidth,
-                height: childHeight,
-                child: CameraPreview(
-                  controller,
-                  // Stable key per lock — avoids remount mid-frame during UI turn.
-                  key: ValueKey(_lockedOrientation),
-                ),
-              ),
-            ),
-          ),
-          IgnorePointer(
-            child: CustomPaint(
-              painter: LivePoseOverlayPainter(
-                pose: _pose,
-                imageSize: _imageSize,
-                rotation: _rotation,
-                cameraLensDirection: _cameras[_cameraIndex].lensDirection,
-                formGood: widget.formGood,
-                angles: widget.angles,
-                highlightTypes: widget.highlightTypes,
-              ),
-            ),
+          Positioned.fill(
+            child: turnUpright
+                ? Transform.rotate(
+                    angle: math.pi,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [preview, overlay],
+                    ),
+                  )
+                : Stack(
+                    fit: StackFit.expand,
+                    children: [preview, overlay],
+                  ),
           ),
           if (_showZoomHint && canZoom)
             Positioned(
@@ -480,7 +591,7 @@ class LivePoseCameraState extends State<LivePoseCamera>
                 ),
               ),
             ),
-          if (widget.showFlipButton && _cameras.length > 1)
+          if (widget.showFlipButton && canSwitchCamera)
             Positioned(
               top: 48,
               right: 8,

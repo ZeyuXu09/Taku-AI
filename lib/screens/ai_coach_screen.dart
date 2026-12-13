@@ -466,164 +466,76 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
   Widget _buildLiveFullscreen() {
     return Scaffold(
       backgroundColor: Colors.black,
-      body: OrientationBuilder(
-        builder: (context, orientation) {
-          final isLandscape = orientation == Orientation.landscape;
-
-          final camera = LivePoseCamera(
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          LivePoseCamera(
             key: _cameraKey,
             onPose: _onLivePose,
             formGood: _liveResult.formGood,
             angles: _liveResult.angles,
             highlightTypes: _highlightTypes,
             showFlipButton: false,
-          );
-
-          if (isLandscape) {
-            return Row(
+          ),
+          SafeArea(
+            child: Column(
               children: [
-                Expanded(
-                  flex: 7,
-                  child: Stack(
-                    fit: StackFit.expand,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                  child: Row(
                     children: [
-                      camera,
-                      SafeArea(
-                        child: Align(
-                          alignment: Alignment.topCenter,
-                          child: Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              alignment: WrapAlignment.center,
-                              children: _liveControlChips(),
-                            ),
+                      _IconBoxButton(
+                        icon: Icons.arrow_back_ios_new_rounded,
+                        size: 32,
+                        iconSize: 16,
+                        onTap: _stopLiveMode,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _exercise.title.toUpperCase(),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary,
+                            letterSpacing: 1.2,
                           ),
                         ),
+                      ),
+                      _feedBadge(
+                        _exercise.isStatic
+                            ? _formatHold(_displayedHold)
+                            : '$_displayedReps REPS',
+                        color: AppColors.green,
                       ),
                     ],
                   ),
                 ),
-                SizedBox(
-                  width: 300,
-                  child: SafeArea(
-                    child: ColoredBox(
-                      color: AppColors.background.withValues(alpha: 0.92),
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                              children: [
-                                _IconBoxButton(
-                                  icon: Icons.arrow_back_ios_new_rounded,
-                                  size: 32,
-                                  iconSize: 16,
-                                  onTap: _stopLiveMode,
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    _exercise.title.toUpperCase(),
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.textPrimary,
-                                      letterSpacing: 1.2,
-                                    ),
-                                  ),
-                                ),
-                                _feedBadge(
-                                  _exercise.isStatic
-                                      ? _formatHold(_displayedHold)
-                                      : '$_displayedReps REPS',
-                                  color: AppColors.green,
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            _buildExercisePicker(),
-                            const Spacer(),
-                            _liveCoachBanner(),
-                            const SizedBox(height: 10),
-                            _liveStatsRow(),
-                          ],
-                        ),
-                      ),
-                    ),
+                const SizedBox(height: 8),
+                _buildExercisePicker(),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.center,
+                  children: _liveControlChips(),
+                ),
+                const Spacer(),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: Column(
+                    children: [
+                      _liveCoachBanner(),
+                      const SizedBox(height: 10),
+                      _liveStatsRow(),
+                    ],
                   ),
                 ),
               ],
-            );
-          }
-
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              camera,
-              SafeArea(
-                child: Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                      child: Row(
-                        children: [
-                          _IconBoxButton(
-                            icon: Icons.arrow_back_ios_new_rounded,
-                            size: 32,
-                            iconSize: 16,
-                            onTap: _stopLiveMode,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              _exercise.title.toUpperCase(),
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.textPrimary,
-                                letterSpacing: 1.2,
-                              ),
-                            ),
-                          ),
-                          _feedBadge(
-                            _exercise.isStatic
-                                ? _formatHold(_displayedHold)
-                                : '$_displayedReps REPS',
-                            color: AppColors.green,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    _buildExercisePicker(),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      alignment: WrapAlignment.center,
-                      children: _liveControlChips(),
-                    ),
-                    const Spacer(),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                      child: Column(
-                        children: [
-                          _liveCoachBanner(),
-                          const SizedBox(height: 10),
-                          _liveStatsRow(),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          );
-        },
+            ),
+          ),
+        ],
       ),
     );
   }
